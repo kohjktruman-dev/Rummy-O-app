@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rummikub — Tabletop Edition</title>
+<style>
+:root{--felt:#176b50;--felt2:#0d503c;--cream:#fff8e8;--ink:#18251f;--gold:#f2c66d}
+*{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#102f27;color:var(--cream)}
+header{padding:18px 22px;background:#0b211c;border-bottom:2px solid #245d49;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+h1{margin:0;font-size:clamp(1.35rem,3vw,2rem);letter-spacing:.02em} .sub{color:#b8d7c9;font-size:.9rem}
+button,select{font:inherit;border:0;border-radius:9px;padding:10px 13px;cursor:pointer;font-weight:700}
+button{background:var(--gold);color:#2a281d}button:hover{filter:brightness(1.06)}button:disabled{opacity:.4;cursor:not-allowed}
+select{background:#fff8e8;color:#18251f}
+main{max-width:1400px;margin:auto;padding:16px;display:grid;gap:14px}
+.panel{background:#123e30;border:1px solid #2c6a52;border-radius:14px;padding:14px}
+.topbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.status{font-weight:700;color:#ffe1a0}.small{font-size:.87rem;color:#c3dfd2}
+#table{background:radial-gradient(ellipse at center,var(--felt),var(--felt2));border:3px solid #31775c;border-radius:16px;padding:14px;min-height:210px;display:flex;align-content:flex-start;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.meld{background:rgba(4,32,23,.32);border:2px dashed rgba(220,255,235,.22);border-radius:12px;padding:8px;display:flex;gap:5px;align-items:center;min-height:72px;min-width:160px;flex-wrap:wrap;position:relative}
+.meld-label{position:absolute;top:-10px;left:9px;font-size:.68rem;background:#14503b;padding:1px 6px;border-radius:5px;color:#c7e5d6}
+.tile{width:43px;height:59px;border-radius:7px;background:linear-gradient(145deg,#fffef6,#e9e4d5);box-shadow:0 3px 0 #b9b2a3,0 4px 7px #001d13aa;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;cursor:grab;user-select:none;color:#20241f;border:1px solid #d2ccbd;flex-shrink:0}
+.tile:active{cursor:grabbing}.tile .num{font-size:1.45rem;font-weight:900;line-height:1}.tile .mini{font-size:.55rem;color:#6e716a;margin-top:3px}
+.tile.red{color:#d12e32}.tile.blue{color:#2367c9}.tile.orange{color:#df781c}.tile.black{color:#242a2a}
+.tile.selected{outline:3px solid #ffdb72;transform:translateY(-3px)}.tile.dragging{opacity:.45}
+.drop-target{outline:2px dashed #ffe29b!important;background:#ffffff16!important}
+#rack{display:flex;gap:7px;flex-wrap:wrap;align-items:flex-start;min-height:95px;padding:12px;background:#0b3024;border-radius:12px;border:2px dashed #3a795e}
+.rack-tile{cursor:grab}.rack-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.grid{display:grid;grid-template-columns:1.3fr 1fr;gap:14px}.rules{line-height:1.5;color:#d3e8de;font-size:.9rem}.rules b{color:#ffe0a0}
+#players{display:flex;gap:8px;flex-wrap:wrap}.player{padding:8px 11px;border-radius:9px;background:#0b3024;border:1px solid #2c6a52}.player.active{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}.player strong{display:block}.player span{font-size:.8rem;color:#c4ddcf}
+#message{min-height:24px;color:#ffe1a0;font-weight:650}.pill{display:inline-block;border-radius:999px;padding:3px 8px;background:#234f3e;color:#d7ebdf;font-size:.76rem}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.tile{width:39px;height:54px}.tile .num{font-size:1.3rem}#table{padding:10px}.meld{min-width:140px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🀄 Rummikub</h1><div class="sub">A local 2–4 player tile game</div></div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <label for="language" id="languageLabel">Language</label>
+    <select id="language" aria-label="Language">
+      <option value="en">English</option>
+      <option value="zh">中文（简体）</option>
+      <option value="ms">Bahasa Melayu</option>
+      <option value="ta">தமிழ்</option>
+      <option value="yue">廣東話</option>
+    </select>
+    <label for="playerCount" id="playersLabel">Players</label>
+    <select id="playerCount"><option>2</option><option>3</option><option selected>4</option></select>
+    <button id="newGame">New game</button>
+  </div>
+</header>
+<main>
+  <section class="panel">
+    <div class="topbar"><div><span class="pill" data-i18n="currentTurn">Current turn</span> <span id="turnName" class="status">Player 1</span></div><div id="phase" class="small">Opening meld required</div></div>
+    <div id="players" style="margin-top:12px"></div>
+    <div id="message" style="margin-top:12px">Drag tiles to play. You can also click a tile, then click a destination.</div>
+  </section>
+  <section class="panel">
+    <div class="topbar"><h2 style="margin:0;font-size:1.15rem" data-i18n="tableMelds">Table melds</h2><span class="small" data-i18n="tableHelp">Drop rack tiles on a meld to add them, or move table tiles to your rack.</span></div>
+    <div id="table" style="margin-top:12px"></div>
+    <div class="rack-tools">
+      <button id="newMeldBtn" data-i18n="createMeld">Create new meld from selected tiles</button>
+      <button id="undoBtn" style="background:#d6e5dc" data-i18n="undo">Undo turn changes</button>
+      <button id="drawBtn" style="background:#b9d9ff" data-i18n="draw">Draw a tile</button>
+      <button id="endBtn" data-i18n="endTurn">End turn</button>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="topbar"><h2 style="margin:0;font-size:1.15rem"><span id="rackName">Player 1</span>’s rack</h2><div style="display:flex;gap:12px;flex-wrap:wrap"><span id="assistStatus" class="small"></span><span id="rackCount" class="small">14 tiles</span></div></div>
+    <div id="rack" style="margin-top:12px"></div>
+  </section>
+  <section class="grid">
+    <div class="panel rules">
+      <h3 style="margin-top:0" data-i18n="specialRules">Your special rules</h3>
+      <p data-i18n="ruleOpening"><b>Opening meld:</b> one run of at least 3 consecutive numbers in the same colour. No 30-point threshold is used.</p>
+      <p data-i18n="ruleAdd"><b>Add to a meld:</b> after opening, drag a rack tile onto a table meld. The meld must still be a valid consecutive same-colour run or same-number set.</p>
+      <p data-i18n="ruleRearrange"><b>Rearrange the table:</b> drag a tile from a table meld into your rack, then use rack tiles to create new melds or add to other melds. A table meld cannot be reduced below 3 tiles. At the end of your turn, every table meld must be valid.</p>
+      <p data-i18n="ruleWin"><b>Winning:</b> be the first player to empty their rack. This version supports local pass-and-play; hand the device to the next player between turns.</p>
+    </div>
+    <div class="panel rules">
+      <h3 style="margin-top:0" data-i18n="howToPlay">How to play</h3>
+      <ol>
+        <li data-i18n="how1">Drag tiles between your rack and the table. Selected tiles have a gold outline.</li>
+        <li data-i18n="how2">To make a new meld, select 3+ rack tiles and choose <b>Create new meld</b>.</li>
+        <li data-i18n="how3">Use <b>Undo turn changes</b> to return to the start of your turn.</li>
+        <li data-i18n="how4">Draw a tile if you cannot or do not want to play, then end your turn.</li>
+      </ol>
+      <p class="small" data-i18n="tileColours">Tile colours: red, blue, orange and black. Duplicate tiles are included, as in standard Rummikub.</p>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+
+const COLORS=['red','blue','orange','black'];
+const LANG={
+en:{language:'Language',players:'Players',newGame:'New game',currentTurn:'Current turn',tableMelds:'Table melds',tableHelp:'Drop rack tiles on a meld to add them, or move table tiles to your rack.',createMeld:'Create new meld from selected tiles',undo:'Undo turn changes',draw:'Draw a tile',endTurn:'End turn',specialRules:'Your special rules',ruleOpening:'<b>Opening meld:</b> one run of at least 3 consecutive numbers in the same colour. No 30-point threshold is used.',ruleAdd:'<b>Add to a meld:</b> after opening, drag a rack tile onto a table meld. The meld must still be a valid consecutive same-colour run or same-number set.',ruleRearrange:'<b>Rearrange the table:</b> drag a tile from a table meld into your rack, then use rack tiles to create new melds or add to other melds. A table meld cannot be reduced below 3 tiles. At the end of your turn, every table meld must be valid.',ruleWin:'<b>Winning:</b> be the first player to empty their rack. This version supports local pass-and-play; hand the device to the next player between turns.',howToPlay:'How to play',how1:'Drag tiles between your rack and the table. Selected tiles have a gold outline.',how2:'To make a new meld, select 3+ rack tiles and choose <b>Create new meld</b>.',how3:'Use <b>Undo turn changes</b> to return to the start of your turn.',how4:'Draw a tile if you cannot or do not want to play, then end your turn.',tileColours:'Tile colours: red, blue, orange and black. Duplicate tiles are included, as in standard Rummikub.',opening:'Opening meld required: 3+ consecutive tiles of one colour',opened:'Opening meld complete — play or rearrange',noTable:'No melds on the table yet. Create your opening run here.',meld:'Meld',tiles:'tiles',assistOff:'Meld-draw assist: inactive (starts at 17 tiles)',assistNext:'Meld-draw assist for next draw: {p}%',assistUsed:'Meld assist selected a tile that can form a meld.',openedShort:'opened',notOpened:'not opened',start:'New game started. Player 1 begins.',dragHelp:'Drag tiles to play. You can also click a tile, then click a destination.',needOpen:'Make your opening meld first before taking tiles from the table.',mustOpen:'You must complete your opening meld before taking table tiles.',cannotTake:'You cannot take a tile if that meld would be reduced below 3 tiles.',moved:'Moved {n} {c} tile to your rack.',addOpen:'Complete your opening run first.',rackFirst:'Move table tiles to your rack first, then add rack tiles to a meld.',invalidAdd:'That tile would make the meld invalid. A meld must be a consecutive same-colour run or a same-number set.',added:'Added {n} {c} to Meld {m}.',select3:'Select at least 3 tiles in your rack to create a meld.',invalidChosen:'Those tiles do not form a valid run or set. For your opening meld, use 3+ consecutive numbers of the same colour.',openingRun:'Your opening meld must be 3+ consecutive numbers of the same colour.',created:'Created a {n}-tile meld.',alreadyMoved:'You have already changed the table this turn. Undo your changes before drawing.',poolEmpty:'The draw pool is empty. End your turn to continue.',drew:'{p} drew a tile.',tableInvalid:'Turn not ended: every meld on the table must be valid and contain at least 3 tiles.',wins:'{p} wins! They emptied their rack.',next:'{p}’s turn. Hand the device to them.',undoDone:'Your turn changes were undone.',drawHelp:'Draw a tile if you cannot or do not want to play, then end your turn.'},
+zh:{language:'语言',players:'玩家人数',newGame:'新游戏',currentTurn:'当前回合',tableMelds:'桌面牌组',tableHelp:'将手牌拖到牌组上以添加，或将桌面牌移回你的牌架。',createMeld:'用选中的牌创建新牌组',undo:'撤销本回合操作',draw:'摸一张牌',endTurn:'结束回合',specialRules:'特别规则',ruleOpening:'<b>起手牌组：</b>至少 3 张同色且数字连续的牌。不需要达到 30 分。',ruleAdd:'<b>添加到牌组：</b>完成起手牌组后，可将牌架中的牌拖到桌面牌组。添加后必须仍是有效的同色连续数字或相同数字组合。',ruleRearrange:'<b>重新组合：</b>可将桌面牌移到自己的牌架，再与手牌组成新牌组或添加到其他牌组。原牌组移走后不得少于 3 张。回合结束时，所有牌组都必须有效。',ruleWin:'<b>胜利：</b>最先打完手牌的玩家获胜。本游戏支持多人轮流使用同一设备。',howToPlay:'游戏方法',how1:'在牌架和桌面之间拖动牌。选中的牌会显示金色边框。',how2:'选择至少 3 张手牌，然后点击<b>创建新牌组</b>。',how3:'点击<b>撤销本回合操作</b>，恢复到回合开始时。',how4:'无法或不想出牌时，摸一张牌并结束回合。',tileColours:'牌的颜色：红、蓝、橙、黑。每种牌都有两套。',opening:'需要起手牌组：3 张或以上同色连续数字牌',opened:'已完成起手牌组 — 可以出牌或重新组合',noTable:'桌面上还没有牌组。请在这里创建起手牌组。',meld:'牌组',tiles:'张牌',assistOff:'成组摸牌辅助：未启用（手牌达到17张时启动）',assistNext:'下一次摸到可组成牌组的牌的辅助概率：{p}%',assistUsed:'辅助功能帮你抽到了一张可以组成牌组的牌。',assistOff:'組牌摸牌輔助：未啟用（手牌達到17張時啟動）',assistNext:'下一次摸到可組成牌組嘅牌嘅輔助機率：{p}%',assistUsed:'輔助功能幫你抽到一張可以組成牌組嘅牌。',openedShort:'已完成',notOpened:'未完成',start:'新游戏开始，玩家 1 先行。',dragHelp:'拖动牌即可出牌。也可以先点击一张牌，再点击目标位置。',needOpen:'请先完成起手牌组，再拿取桌面上的牌。',mustOpen:'你必须先完成起手牌组，才能拿取桌面牌。',cannotTake:'拿走这张牌会使牌组少于 3 张，因此不能拿取。',moved:'已将 {c}色 {n} 移到你的牌架。',addOpen:'请先完成起手连续牌组。',rackFirst:'请先将桌面牌移到牌架，再添加到其他牌组。',invalidAdd:'添加后牌组将无效。牌组必须是同色连续数字或相同数字组合。',added:'已将 {c}色 {n} 添加到牌组 {m}。',select3:'请选择至少 3 张手牌来创建牌组。',invalidChosen:'这些牌无法组成有效牌组。起手牌组必须是至少 3 张同色连续数字牌。',openingRun:'起手牌组必须是至少 3 张同色连续数字牌。',created:'已创建包含 {n} 张牌的新牌组。',alreadyMoved:'本回合已移动牌。请先撤销操作，再摸牌。',poolEmpty:'摸牌堆已空。请结束回合继续游戏。',drew:'{p} 摸了一张牌。',tableInvalid:'无法结束回合：桌面上的每个牌组都必须有效，且至少有 3 张牌。',wins:'{p} 获胜！已打完所有手牌。',next:'轮到 {p}。请将设备交给下一位玩家。',undoDone:'已撤销本回合操作。',drawHelp:'无法或不想出牌时，摸一张牌并结束回合。'},
+ms:{language:'Bahasa',players:'Bilangan pemain',newGame:'Permainan baharu',currentTurn:'Giliran semasa',tableMelds:'Gabungan di meja',tableHelp:'Seret jubin dari rak ke gabungan untuk menambahnya, atau pindahkan jubin meja ke rak anda.',createMeld:'Bina gabungan daripada jubin dipilih',undo:'Batalkan perubahan giliran',draw:'Ambil satu jubin',endTurn:'Tamatkan giliran',specialRules:'Peraturan khas',ruleOpening:'<b>Gabungan pembukaan:</b> sekurang-kurangnya 3 nombor berturutan dengan warna yang sama. Tiada syarat 30 mata.',ruleAdd:'<b>Tambah pada gabungan:</b> selepas pembukaan, seret jubin dari rak ke gabungan di meja. Gabungan itu mesti kekal sebagai turutan warna sama atau set nombor sama yang sah.',ruleRearrange:'<b>Susun semula meja:</b> pindahkan jubin meja ke rak, kemudian gunakan jubin rak untuk membina gabungan baharu atau menambah gabungan lain. Gabungan asal tidak boleh dikurangkan kepada kurang daripada 3 jubin. Semua gabungan mesti sah pada akhir giliran.',ruleWin:'<b>Kemenangan:</b> pemain pertama yang menghabiskan semua jubin di rak menang. Permainan ini menyokong permainan bergilir pada peranti yang sama.',howToPlay:'Cara bermain',how1:'Seret jubin antara rak dan meja. Jubin yang dipilih mempunyai bingkai keemasan.',how2:'Pilih sekurang-kurangnya 3 jubin, kemudian tekan <b>Bina gabungan</b>.',how3:'Gunakan <b>Batalkan perubahan giliran</b> untuk kembali ke permulaan giliran.',how4:'Jika tidak boleh atau tidak mahu bermain, ambil satu jubin dan tamatkan giliran.',tileColours:'Warna jubin: merah, biru, jingga dan hitam. Setiap jubin mempunyai pendua.',opening:'Gabungan pembukaan diperlukan: 3+ nombor berturutan dengan warna sama',opened:'Gabungan pembukaan selesai — teruskan bermain atau susun semula',noTable:'Belum ada gabungan di meja. Bina gabungan pembukaan di sini.',meld:'Gabungan',tiles:'jubin',assistOff:'Bantuan jubin gabungan: tidak aktif (bermula pada 17 jubin)',assistNext:'Bantuan untuk cabutan seterusnya: {p}%',assistUsed:'Bantuan memilih jubin yang boleh membentuk gabungan.',openedShort:'selesai',notOpened:'belum selesai',start:'Permainan baharu bermula. Pemain 1 dahulu.',dragHelp:'Seret jubin untuk bermain. Anda juga boleh klik jubin, kemudian klik tempat tujuan.',needOpen:'Selesaikan gabungan pembukaan dahulu sebelum mengambil jubin dari meja.',mustOpen:'Anda mesti melengkapkan gabungan pembukaan sebelum mengambil jubin meja.',cannotTake:'Jubin tidak boleh diambil kerana gabungan itu akan menjadi kurang daripada 3 jubin.',moved:'Jubin {n} warna {c} dipindahkan ke rak anda.',addOpen:'Selesaikan turutan pembukaan dahulu.',rackFirst:'Pindahkan jubin meja ke rak dahulu, kemudian tambahkannya pada gabungan.',invalidAdd:'Jubin itu menjadikan gabungan tidak sah. Gabungan mesti berupa turutan warna sama atau set nombor sama.',added:'Jubin {n} warna {c} ditambah pada Gabungan {m}.',select3:'Pilih sekurang-kurangnya 3 jubin untuk membina gabungan.',invalidChosen:'Jubin tersebut tidak membentuk gabungan yang sah. Pembukaan memerlukan 3+ nombor berturutan dengan warna sama.',openingRun:'Gabungan pembukaan mesti mempunyai 3+ nombor berturutan dengan warna sama.',created:'Gabungan {n} jubin berjaya dibina.',alreadyMoved:'Anda telah mengubah meja pada giliran ini. Batalkan perubahan sebelum mengambil jubin.',poolEmpty:'Longgokan jubin sudah kosong. Tamatkan giliran untuk meneruskan.',drew:'{p} mengambil satu jubin.',tableInvalid:'Giliran tidak boleh ditamatkan: semua gabungan mesti sah dan mempunyai sekurang-kurangnya 3 jubin.',wins:'{p} menang! Semua jubinnya telah habis.',next:'Giliran {p}. Serahkan peranti kepada pemain tersebut.',undoDone:'Perubahan giliran telah dibatalkan.',drawHelp:'Jika tidak boleh atau tidak mahu bermain, ambil satu jubin dan tamatkan giliran.'},
+ta:{language:'மொழி',players:'வீரர்கள்',newGame:'புதிய விளையாட்டு',currentTurn:'தற்போதைய முறை',tableMelds:'மேசைக் கூட்டுகள்',tableHelp:'சேர்க்க, உங்கள் அடுக்கிலிருந்து காய்களை ஒரு கூட்டின் மீது இழுக்கவும்; அல்லது மேசைக் காயை உங்கள் அடுக்கிற்கு நகர்த்தவும்.',createMeld:'தேர்ந்தெடுத்த காய்களால் புதிய கூட்டை உருவாக்கு',undo:'இந்த முறையின் மாற்றங்களை ரத்து செய்',draw:'ஒரு காயை எடு',endTurn:'முறையை முடி',specialRules:'சிறப்பு விதிகள்',ruleOpening:'<b>தொடக்கக் கூட்டு:</b> ஒரே நிறத்தில் குறைந்தது 3 தொடர்ச்சியான எண்கள் இருக்க வேண்டும். 30 புள்ளிகள் தேவையில்லை.',ruleAdd:'<b>கூட்டில் சேர்த்தல்:</b> தொடக்கக் கூட்டுக்குப் பிறகு, உங்கள் அடுக்கிலிருந்து ஒரு காயை மேசைக் கூட்டின் மீது இழுக்கலாம். அது செல்லுபடியாகும் ஒரே நிறத் தொடராகவோ ஒரே எண் தொகுப்பாகவோ இருக்க வேண்டும்.',ruleRearrange:'<b>மேசையை மறுசீரமைத்தல்:</b> மேசையிலிருந்து காய்களை உங்கள் அடுக்கிற்கு நகர்த்தி, புதிய கூட்டுகளை உருவாக்கலாம் அல்லது மற்ற கூட்டுகளில் சேர்க்கலாம். எந்தக் கூட்டிலும் 3-க்கும் குறைவான காய்கள் இருக்கக் கூடாது. முறையின் முடிவில் அனைத்து கூட்டுகளும் செல்லுபடியாக வேண்டும்.',ruleWin:'<b>வெற்றி:</b> தனது அடுக்கிலுள்ள காய்களை முதலில் காலி செய்பவர் வெற்றி பெறுவார். ஒரே சாதனத்தைப் பகிர்ந்து மாறிமாறி விளையாடலாம்.',howToPlay:'விளையாடுவது எப்படி',how1:'அடுக்குக்கும் மேசைக்கும் இடையில் காய்களை இழுக்கவும். தேர்ந்தெடுத்த காய்களுக்கு தங்க நிற ஓரம் இருக்கும்.',how2:'குறைந்தது 3 காய்களைத் தேர்ந்தெடுத்து <b>புதிய கூட்டை உருவாக்கு</b> என்பதை அழுத்தவும்.',how3:'முறையின் தொடக்கத்திற்குத் திரும்ப <b>இந்த முறையின் மாற்றங்களை ரத்து செய்</b> என்பதைப் பயன்படுத்தவும்.',how4:'விளையாட முடியாவிட்டால் அல்லது விருப்பமில்லையெனில் ஒரு காயை எடுத்து முறையை முடிக்கவும்.',tileColours:'காய்களின் நிறங்கள்: சிவப்பு, நீலம், ஆரஞ்சு, கருப்பு. ஒவ்வொரு காய்க்கும் இரட்டை பிரதிகள் உள்ளன.',opening:'தொடக்கக் கூட்டு தேவை: ஒரே நிறத்தில் 3 அல்லது அதற்கு மேற்பட்ட தொடர்ச்சியான எண்கள்',opened:'தொடக்கக் கூட்டு முடிந்தது — விளையாடவும் அல்லது மறுசீரமைக்கவும்',noTable:'மேசையில் இன்னும் கூட்டுகள் இல்லை. இங்கே தொடக்கக் கூட்டை உருவாக்கவும்.',meld:'கூட்டு',tiles:'காய்கள்',assistOff:'கூட்டு உருவாக்க உதவி: செயலற்றது (17 காய்களில் தொடங்கும்)',assistNext:'அடுத்த காயில் கூட்டு உருவாகும் உதவி வாய்ப்பு: {p}%',assistUsed:'கூட்டு உருவாக்கக்கூடிய காயை உதவி தேர்ந்தெடுத்தது.',openedShort:'முடிந்தது',notOpened:'முடியவில்லை',start:'புதிய விளையாட்டு தொடங்கியது. வீரர் 1 முதலில் விளையாடுகிறார்.',dragHelp:'விளையாட காய்களை இழுக்கவும். காயைத் தேர்ந்தெடுத்து இலக்கிடத்தையும் கிளிக் செய்யலாம்.',needOpen:'மேசையிலிருந்து காய்களை எடுப்பதற்கு முன் தொடக்கக் கூட்டை முடிக்கவும்.',mustOpen:'மேசைக் காய்களை எடுப்பதற்கு முன் தொடக்கக் கூட்டை முடிக்க வேண்டும்.',cannotTake:'இந்தக் காயை எடுத்தால் அந்தக் கூட்டில் 3-க்கும் குறைவான காய்கள் இருக்கும்; எடுக்க முடியாது.',moved:'{c} நிறம் {n} என்ற காய் உங்கள் அடுக்கிற்கு நகர்த்தப்பட்டது.',addOpen:'முதலில் தொடக்கத் தொடரை முடிக்கவும்.',rackFirst:'முதலில் மேசைக் காய்களை அடுக்கிற்கு நகர்த்தி, பின்னர் கூட்டில் சேர்க்கவும்.',invalidAdd:'அந்தக் காய் கூட்டை செல்லாததாக்கும். ஒரே நிறத் தொடராகவோ ஒரே எண் தொகுப்பாகவோ இருக்க வேண்டும்.',added:'{c} நிறம் {n} என்ற காய் கூட்டு {m}-இல் சேர்க்கப்பட்டது.',select3:'புதிய கூட்டை உருவாக்க அடுக்கிலிருந்து குறைந்தது 3 காய்களைத் தேர்ந்தெடுக்கவும்.',invalidChosen:'அந்தக் காய்கள் செல்லுபடியாகும் கூட்டை உருவாக்கவில்லை. தொடக்கக் கூட்டுக்கு ஒரே நிறத்தில் 3+ தொடர்ச்சியான எண்கள் வேண்டும்.',openingRun:'தொடக்கக் கூட்டில் ஒரே நிறத்தில் 3+ தொடர்ச்சியான எண்கள் இருக்க வேண்டும்.',created:'{n} காய்களைக் கொண்ட கூட்டு உருவாக்கப்பட்டது.',alreadyMoved:'இந்த முறையில் மேசையை ஏற்கனவே மாற்றியுள்ளீர்கள். காயை எடுப்பதற்கு முன் மாற்றங்களை ரத்து செய்யவும்.',poolEmpty:'எடுக்கும் காய்கள் எதுவும் இல்லை. தொடர முறையை முடிக்கவும்.',drew:'{p} ஒரு காயை எடுத்தார்.',tableInvalid:'முறையை முடிக்க முடியாது: மேசையில் உள்ள ஒவ்வொரு கூட்டும் செல்லுபடியாகவும் குறைந்தது 3 காய்களுடனும் இருக்க வேண்டும்.',wins:'{p} வெற்றி பெற்றார்! அவருடைய அடுக்கிலுள்ள காய்கள் அனைத்தும் முடிந்துவிட்டன.',next:'{p} இப்போது விளையாட வேண்டும். சாதனத்தை அவரிடம் கொடுக்கவும்.',undoDone:'இந்த முறையின் மாற்றங்கள் ரத்து செய்யப்பட்டன.',drawHelp:'விளையாட முடியாவிட்டால் அல்லது விருப்பமில்லையெனில் ஒரு காயை எடுத்து முறையை முடிக்கவும்.'},
+yue:{language:'語言',players:'玩家人數',newGame:'新遊戲',currentTurn:'目前回合',tableMelds:'枱面牌組',tableHelp:'將手牌拖到牌組上即可加入；亦可以將枱面嘅牌移返去自己嘅牌架。',createMeld:'用已選擇嘅牌建立新牌組',undo:'還原今個回合嘅操作',draw:'摸一張牌',endTurn:'結束回合',specialRules:'特別規則',ruleOpening:'<b>開局牌組：</b>最少 3 張同色、數字連續嘅牌，唔需要達到 30 分。',ruleAdd:'<b>加入牌組：</b>完成開局牌組之後，可以將牌架嘅牌拖到枱面牌組。加入之後，牌組仍然必須係有效嘅同色連號或者相同數字組合。',ruleRearrange:'<b>重新組牌：</b>可以將枱面牌移到自己牌架，再用手牌組成新牌組或者加入其他牌組。原本牌組唔可以少過 3 張牌。回合結束時，所有牌組都必須有效。',ruleWin:'<b>勝利：</b>第一個出晒手牌嘅玩家就獲勝。本遊戲支援多人輪流使用同一部裝置。',howToPlay:'玩法',how1:'喺牌架同枱面之間拖動牌。已選擇嘅牌會有金色邊框。',how2:'選擇最少 3 張手牌，再撳<b>建立新牌組</b>。',how3:'撳<b>還原今個回合嘅操作</b>，就可以返回回合開始時嘅狀態。',how4:'如果唔可以或者唔想出牌，就摸一張牌，然後結束回合。',tileColours:'牌嘅顏色：紅、藍、橙、黑。每款牌都有兩套。',opening:'需要開局牌組：最少 3 張同色連號牌',opened:'已完成開局牌組 — 可以出牌或者重新組牌',noTable:'枱面暫時未有牌組。喺呢度建立開局牌組。',meld:'牌組',tiles:'張牌',openedShort:'已完成',notOpened:'未完成',start:'新遊戲開始，由玩家 1 先行。',dragHelp:'拖動牌就可以出牌。亦可以先撳一張牌，再撳目標位置。',needOpen:'請先完成開局牌組，先可以拎枱面嘅牌。',mustOpen:'你必須先完成開局牌組，先可以拎枱面嘅牌。',cannotTake:'拎走呢張牌會令牌組少過 3 張，所以唔可以拎。',moved:'已將 {c}色 {n} 移到你嘅牌架。',addOpen:'請先完成開局連號牌組。',rackFirst:'請先將枱面嘅牌移到牌架，再加入其他牌組。',invalidAdd:'加入呢張牌會令牌組無效。牌組必須係同色連號或者相同數字組合。',added:'已將 {c}色 {n} 加入牌組 {m}。',select3:'請喺牌架選擇最少 3 張牌建立牌組。',invalidChosen:'呢啲牌未能組成有效牌組。開局必須係最少 3 張同色連號牌。',openingRun:'開局牌組必須係最少 3 張同色連號牌。',created:'已建立包含 {n} 張牌嘅新牌組。',alreadyMoved:'今個回合你已經移動過枱面嘅牌。請先還原操作，再摸牌。',poolEmpty:'摸牌堆已經冇牌。請結束回合繼續。',drew:'{p} 摸咗一張牌。',tableInvalid:'未能結束回合：枱面每個牌組都必須有效，而且最少有 3 張牌。',wins:'{p} 獲勝！佢已經出晒所有手牌。',next:'到 {p} 嘅回合。請將裝置交畀佢。',undoDone:'已還原今個回合嘅操作。',drawHelp:'如果唔可以或者唔想出牌，就摸一張牌，然後結束回合。'}
+};
+let language='en';
+const NAMES_BY_LANG={en:{red:'Red',blue:'Blue',orange:'Orange',black:'Black'},zh:{red:'红色',blue:'蓝色',orange:'橙色',black:'黑色'},ms:{red:'Merah',blue:'Biru',orange:'Jingga',black:'Hitam'},ta:{red:'சிவப்பு',blue:'நீலம்',orange:'ஆரஞ்சு',black:'கருப்பு'},yue:{red:'紅色',blue:'藍色',orange:'橙色',black:'黑色'}};
+function tr(key,vars={}){let value=(LANG[language]&&LANG[language][key])||LANG.en[key]||key;return value.replace(/\{(\w+)\}/g,(_,k)=>vars[k]??'')}
+function applyLanguage(){
+ document.documentElement.lang=language==='zh'?'zh-CN':language==='yue'?'zh-HK':language==='ta'?'ta':language==='ms'?'ms':'en';
+ $('languageLabel').textContent=tr('language');$('playersLabel').textContent=tr('players');$('newGame').textContent=tr('newGame');
+ document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.dataset.i18n;el.innerHTML=tr(k)});
+ render();
+}
+
+let players=[], table=[], pool=[], current=0, opened=[], selected=new Set(), snapshot=null, gameOver=false, turnMoved=false;
+const $=id=>document.getElementById(id);
+function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a}
+function newTile(color,num){return {id:crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2),color,num}}
+function init(){
+ const count=+$('playerCount').value; let tiles=[];
+ for(let copy=0;copy<2;copy++)for(const color of COLORS)for(let num=1;num<=13;num++)tiles.push(newTile(color,num));
+ pool=shuffle(tiles); players=Array.from({length:count},(_,i)=>({name:`Player ${i+1}`,rack:pool.splice(0,14),opened:false,meldAssistChance:0}));
+ table=[];current=0;opened=[];selected.clear();gameOver=false;turnMoved=false;snapshot=null;saveSnapshot();say(tr('start'));render();
+}
+function cloneState(){return {players:JSON.parse(JSON.stringify(players)),table:JSON.parse(JSON.stringify(table)),pool:JSON.parse(JSON.stringify(pool)),current,gameOver,turnMoved};}
+function saveSnapshot(){snapshot=cloneState();}
+function restoreSnapshot(){if(!snapshot)return;let s=JSON.parse(JSON.stringify(snapshot));players=s.players;table=s.table;pool=s.pool;current=s.current;gameOver=s.gameOver;turnMoved=s.turnMoved;selected.clear();render();say(tr('undoDone'));}
+function say(s){$('message').textContent=s}
+function isRun(tiles){
+ if(tiles.length<3)return false;
+ const c=tiles[0].color;if(!tiles.every(t=>t.color===c))return false;
+ const nums=tiles.map(t=>t.num).sort((a,b)=>a-b);
+ for(let i=1;i<nums.length;i++)if(nums[i]!==nums[i-1]+1)return false;
+ return true;
+}
+function isSet(tiles){
+ if(tiles.length<3||tiles.length>4)return false;
+ return tiles.every(t=>t.num===tiles[0].num)&&new Set(tiles.map(t=>t.color)).size===tiles.length;
+}
+function validMeld(tiles){return isRun(tiles)||isSet(tiles)}
+function syncMeldAssist(player,oldCount){
+ if(player.rack.length<=16){
+   player.meldAssistChance=0;
+ }else if(oldCount<=16||!Number.isFinite(player.meldAssistChance)||player.meldAssistChance<10){
+   player.meldAssistChance=10;
+ }
+}
+function canCompleteMeldWithRack(candidate,rack){
+ for(let i=0;i<rack.length;i++){
+   for(let j=i+1;j<rack.length;j++){
+     const trio=[candidate,rack[i],rack[j]];
+     if(isRun(trio)||isSet(trio))return true;
+   }
+ }
+ return false;
+}
+function validTable(){return table.every(m=>validMeld(m.tiles))}
+function tileEl(t,source,index){
+ const el=document.createElement('div');el.className=`tile ${t.color}`;el.draggable=true;el.dataset.tile=t.id;el.dataset.source=source;el.dataset.index=index;
+ el.innerHTML=`<div class="num">${t.num}</div><div class="mini">${NAMES_BY_LANG[language][t.color]}</div>`;
+ if(selected.has(t.id))el.classList.add('selected');
+ el.addEventListener('click',e=>{e.stopPropagation();clickTile(t,source,index)});
+ el.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',JSON.stringify({id:t.id,source,index}));e.dataTransfer.effectAllowed='move';el.classList.add('dragging')});
+ el.addEventListener('dragend',()=>el.classList.remove('dragging'));
+ return el;
+}
+function allowDrop(el,handler){el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('drop-target')});el.addEventListener('dragleave',()=>el.classList.remove('drop-target'));el.addEventListener('drop',e=>{e.preventDefault();el.classList.remove('drop-target');try{handler(JSON.parse(e.dataTransfer.getData('text/plain')))}catch(_){}})}
+function render(){
+ $('turnName').textContent=players[current]?.name||'Player 1';$('rackName').textContent=players[current]?.name||'Player 1';
+ $('phase').textContent=players[current]?.opened?tr('opened'):tr('opening');
+ $('players').innerHTML='';players.forEach((p,i)=>{let d=document.createElement('div');d.className='player'+(i===current?' active':'');d.innerHTML=`<strong>${p.name}${i===current?' ◀':''}</strong><span>${p.rack.length} tiles · ${p.opened?'opened':'not opened'}</span>`;$('players').appendChild(d)});
+ $('rack').innerHTML='';players[current].rack.forEach((t,i)=>$('rack').appendChild(tileEl(t,'rack',i)));
+ $('rackCount').textContent=`${players[current].rack.length} ${tr('tiles')}`;
+ if(players[current].rack.length<=16){
+   $('assistStatus').textContent=tr('assistOff');
+ }else{
+   if(!players[current].meldAssistChance)players[current].meldAssistChance=10;
+   $('assistStatus').textContent=tr('assistNext',{p:players[current].meldAssistChance});
+ }
+ $('table').innerHTML='';
+ if(!table.length){let d=document.createElement('div');d.className='small';d.textContent=tr('noTable');$('table').appendChild(d)}
+ table.forEach((m,mi)=>{
+   let box=document.createElement('div');box.className='meld';box.dataset.meld=mi;
+   let label=document.createElement('span');label.className='meld-label';label.textContent=`${tr('meld')} ${mi+1}`;box.appendChild(label);
+   m.tiles.forEach((t,ti)=>box.appendChild(tileEl(t,`table:${mi}`,ti)));
+   allowDrop(box,data=>moveToMeld(data,mi));
+   $('table').appendChild(box);
+ });
+ allowDrop($('rack'),data=>moveToRack(data));
+ $('newMeldBtn').disabled=gameOver;
+ $('drawBtn').disabled=gameOver||turnMoved;
+ $('endBtn').disabled=gameOver;
+ $('undoBtn').disabled=gameOver;
+}
+function clickTile(t,source,index){
+ if(source==='rack'){
+   if(selected.has(t.id))selected.delete(t.id);else selected.add(t.id);
+   render();return;
+ }
+ if(!players[current].opened){say(tr('needOpen'));return}
+ // Click a table tile to move it to rack if source meld stays valid.
+ moveToRack({id:t.id,source,index});
+}
+function locate(id){for(let p=0;p<players.length;p++){let i=players[p].rack.findIndex(t=>t.id===id);if(i>=0)return {kind:'rack',p,i,t:players[p].rack[i]}}
+ for(let m=0;m<table.length;m++){let i=table[m].tiles.findIndex(t=>t.id===id);if(i>=0)return {kind:'table',m,i,t:table[m].tiles[i]}}return null}
+function moveToRack(data){
+ const loc=locate(data.id);if(!loc)return;
+ if(loc.kind==='rack'){return}
+ if(loc.m===undefined)return;
+ if(!players[current].opened){say(tr('mustOpen'));return}
+ const meld=table[loc.m];
+ if(meld.tiles.length<=3){say(tr('cannotTake'));return}
+ const oldCount=players[current].rack.length;
+ const tile=meld.tiles.splice(loc.i,1)[0];players[current].rack.push(tile);
+ syncMeldAssist(players[current],oldCount);
+ if(meld.tiles.length===0)table.splice(loc.m,1);
+ turnMoved=true;selected.clear();render();say(tr('moved',{n:tile.num,c:NAMES_BY_LANG[language][tile.color]}));
+}
+function moveToMeld(data,mi){
+ const loc=locate(data.id);if(!loc)return;
+ if(loc.kind!=='rack'){say(tr('rackFirst'));return}
+ if(!players[current].opened){
+   say(tr('addOpen'));return
+ }
+ const oldCount=players[current].rack.length;
+ const tile=players[current].rack.splice(loc.i,1)[0];
+ table[mi].tiles.push(tile);
+ if(!validMeld(table[mi].tiles)){
+   table[mi].tiles.pop();players[current].rack.splice(loc.i,0,tile);
+   say(tr('invalidAdd'));render();return;
+ }
+ syncMeldAssist(players[current],oldCount);
+ selected.delete(tile.id);turnMoved=true;render();say(tr('added',{n:tile.num,c:NAMES_BY_LANG[language][tile.color],m:mi+1}));
+}
+function createMeld(){
+ const rack=players[current].rack;const chosen=rack.filter(t=>selected.has(t.id));
+ if(chosen.length<3){say(tr('select3'));return}
+ if(!validMeld(chosen)){say(tr('invalidChosen'));return}
+ if(!players[current].opened&&!isRun(chosen)){say(tr('openingRun'));return}
+ const oldCount=rack.length;
+ chosen.forEach(t=>{const i=rack.findIndex(x=>x.id===t.id);if(i>=0)rack.splice(i,1)});
+ syncMeldAssist(players[current],oldCount);
+ table.push({tiles:chosen});selected.clear();turnMoved=true;
+ if(!players[current].opened)players[current].opened=true;
+ render();say(tr('created',{n:chosen.length}));
+}
+function drawTile(){
+ if(turnMoved){say(tr('alreadyMoved'));return}
+ if(!pool.length){say(tr('poolEmpty'));return}
+ const player=players[current];
+ const oldCount=player.rack.length;
+ let drawIndex=Math.floor(Math.random()*pool.length);
+ let assisted=false;
+ let chanceUsed=0;
+
+ if(oldCount>=17){
+   if(!Number.isFinite(player.meldAssistChance)||player.meldAssistChance<10){
+     player.meldAssistChance=10;
+   }
+   chanceUsed=Math.max(10,Math.min(100,player.meldAssistChance));
+   const completingIndices=[];
+   for(let i=0;i<pool.length;i++){
+     if(canCompleteMeldWithRack(pool[i],player.rack))completingIndices.push(i);
+   }
+   if(completingIndices.length>0 && Math.random()<chanceUsed/100){
+     drawIndex=completingIndices[Math.floor(Math.random()*completingIndices.length)];
+     assisted=true;
+   }
+ }
+
+ const tile=pool.splice(drawIndex,1)[0];
+ player.rack.push(tile);
+ if(oldCount>=17){
+   player.meldAssistChance=Math.min(100,chanceUsed+10);
+ }else{
+   syncMeldAssist(player,oldCount);
+ }
+ render();
+ say(assisted
+   ? `${tr('drew',{p:player.name})} ${tr('assistUsed')}`
+   : tr('drew',{p:player.name}));
+}
+function endTurn(){
+ if(gameOver)return;
+ if(!validTable()){say(tr('tableInvalid'));return}
+ if(players[current].rack.length===0){gameOver=true;render();say(tr('wins',{p:players[current].name}));return}
+ current=(current+1)%players.length;selected.clear();turnMoved=false;saveSnapshot();render();say(tr('next',{p:players[current].name}));
+}
+$('language').addEventListener('change',e=>{language=e.target.value;applyLanguage();});$('newMeldBtn').addEventListener('click',createMeld);$('undoBtn').addEventListener('click',restoreSnapshot);$('drawBtn').addEventListener('click',drawTile);$('endBtn').addEventListener('click',endTurn);$('newGame').addEventListener('click',init);
+init();
+applyLanguage();
+})();
+</script>
+</body>
+</html>
